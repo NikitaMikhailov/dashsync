@@ -31,7 +31,9 @@ The tool is built around three properties that follow from that:
 
 ## What it doesn't do
 
-- No web UI, no daemon with a database, no Kubernetes.
+- No web UI, no database, no Kubernetes. `watch` runs as a long-lived
+  process, but it keeps no state of its own — the output file is the only
+  state.
 - No Homarr support — its config lives in a database, so there's nothing to
   generate.
 - **Never writes to Docker.** All access to the Docker API is strictly
@@ -202,6 +204,63 @@ believe they hold the lock at once, silently. If `dashsync` itself runs
 inside a container writing to a bind-mounted config directory, keep
 overlapping schedules serialized yourself rather than relying on this —
 see ADR 008 for why there's no portable fix available at this layer.
+
+## Watch mode
+
+`sync` is a one-shot run; `watch` keeps the file up to date as containers
+come and go, without cron:
+
+```bash
+dashsync watch --format homer --output-path config.yml
+```
+
+It runs the same idempotent merge as `sync --output-path` once at startup,
+then again whenever Docker reports a `dashsync.enable=true` container being
+created, started, stopped, renamed, or removed — on every host in
+`--config`, each with its own event stream that reconnects on its own if
+the host goes away. Events only trigger a full sync; nothing is applied
+from the event itself.
+
+- `--debounce` (default `2s`): how long Docker has to stay quiet after an
+  event before a sync runs, so `docker compose up` on a whole stack writes
+  once. A burst can postpone a sync by at most 10× this.
+- `--resync-interval` (default `5m`, `0` disables): a full sync on a timer
+  regardless of events. Docker sends no heartbeat on its event stream, so
+  this is what catches a connection that died silently — `0` leaves
+  events as the only trigger.
+
+The file is only rewritten when its content changes, so an unchanged
+re-sync doesn't touch its mtime or `.bak`. A failed sync (Docker
+unreachable, `--conflict fail`) is logged and retried 30s later, or
+sooner on the next event, instead of stopping the process; SIGINT/SIGTERM
+stop it without writing a half-finished run. `watch` takes the same
+per-file lock as `sync` for each run, not for its whole lifetime, so a
+manual `sync` against the same file works while it's running — unless it
+lands in the middle of one of `watch`'s runs, in which case it fails with
+the usual "locked" error (exit 1, even under `--check`).
+
+`watch` doesn't commit anything — if the file lives in git, that's still
+yours (or a separate job's) to do. It's aimed at setups where the
+dashboard reads the file straight off disk. As a container next to the
+dashboard:
+
+```yaml
+services:
+  dashsync:
+    image: ghcr.io/nikitamikhailov/dashsync
+    command: watch --format homer --output-path /config/config.yml
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./homer:/config
+```
+
+Mount the directory holding the file, as above — not the file itself.
+Writes replace the file with a rename, and a single-file bind mount keeps
+showing the dashboard the original version forever.
+
+See [ADR 012](docs/decisions/012-watch-mode.md) for the design and its
+known limitations.
 
 ## Development
 
