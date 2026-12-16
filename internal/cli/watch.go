@@ -130,8 +130,10 @@ func newWatchCmd(discover discoverFunc, events eventSource) *cobra.Command {
 					return nil
 				}
 				// A shutdown that cancelled discovery partway leaves the
-				// hosts still in flight as warnings, not errors; merging
-				// that partial result would remove their entries.
+				// hosts still in flight as warnings, not errors. Their
+				// upgraded entries would be kept (ADR 013), but legacy
+				// ones wouldn't, and a half-finished discovery isn't worth
+				// writing anyway.
 				if err := ctx.Err(); err != nil {
 					return err
 				}

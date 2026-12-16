@@ -179,7 +179,10 @@ func mergeIntoFile(
 		return nil, nil, nil, err
 	}
 
-	merged, changes, err = merge.Merge(existing, model.GroupServices(services), mr, merge.Options{Conflict: conflictPolicy})
+	merged, changes, err = merge.Merge(existing, model.GroupServices(services), mr, merge.Options{
+		Conflict:         conflictPolicy,
+		UnreachableHosts: unreachableHosts(warnings),
+	})
 	if err != nil {
 		return nil, nil, nil, err
 	}

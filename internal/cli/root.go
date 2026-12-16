@@ -143,7 +143,7 @@ func aggregateHostResults(results []discovery.HostResult) ([]model.Service, []er
 			// Host.Name to work with) — prefixing the friendly name here
 			// too costs a little redundancy in the first case to guarantee
 			// it's actually present in the second.
-			warnings = append(warnings, fmt.Errorf("host %q: %w", r.Host, r.Err))
+			warnings = append(warnings, &hostError{host: r.Host, err: r.Err})
 			continue
 		}
 		services = append(services, r.Services...)
@@ -154,6 +154,33 @@ func aggregateHostResults(results []discovery.HostResult) ([]model.Service, []er
 
 	discovery.SortServices(services)
 	return services, warnings, nil
+}
+
+// hostError is a per-host discovery failure: a warning, not fatal, that
+// still names the host so a file-writing run can keep that host's
+// existing entries instead of removing them (see unreachableHosts).
+type hostError struct {
+	host string
+	err  error
+}
+
+func (e *hostError) Error() string { return fmt.Sprintf("host %q: %v", e.host, e.err) }
+func (e *hostError) Unwrap() error { return e.err }
+
+// unreachableHosts collects the hosts named by hostError warnings, for
+// merge.Options.UnreachableHosts. Nil when every host answered.
+func unreachableHosts(warnings []error) map[string]bool {
+	var hosts map[string]bool
+	for _, w := range warnings {
+		var he *hostError
+		if errors.As(w, &he) {
+			if hosts == nil {
+				hosts = make(map[string]bool)
+			}
+			hosts[he.host] = true
+		}
+	}
+	return hosts
 }
 
 // Run is the single entry point cmd/dashsync/main.go calls. It builds the
