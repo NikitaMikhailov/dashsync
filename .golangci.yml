@@ -71,6 +71,7 @@ linters:
             - github.com/moby/moby/client # official Docker/Moby API client (M1 discovery)
             - github.com/goccy/go-yaml # gopkg.in/yaml.v3 is archived; this gives AST access M3's merge needs
             - github.com/moby/moby/api/types/container # container.Summary/PortSummary, part of the client's own API
+            - github.com/moby/moby/api/types/events # events.Message for `watch` (ADR 012), same module as types/container
             - github.com/google/go-cmp/cmp # table-test diffs, stdlib testing has no equivalent
           deny:
             - pkg: "gopkg.in/yaml.v3"
