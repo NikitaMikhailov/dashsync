@@ -1,4 +1,4 @@
-# golangci-lint v2 config (v2.13.2 installed, schema compatible from v2.0
+# golangci-lint v2 config (v2.16.0 installed, schema compatible from v2.0
 # onward). Validate this file against the installed linter version with:
 #
 #   golangci-lint config verify

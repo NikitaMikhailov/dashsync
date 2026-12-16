@@ -27,6 +27,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       # A tag isn't covered by main's branch protection — it can point at
       # any commit, tested or not. Re-running the fast checks here (the

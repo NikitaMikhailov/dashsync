@@ -164,7 +164,9 @@ func TestCommandConn_CloseInterruptsBlockedRead(t *testing.T) {
 	}
 
 	select {
-	case <-readDone:
+	case err := <-readDone:
+		// Any error is fine — returning at all is what's under test.
+		t.Logf("Read() = %v after Close()", err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("Read() did not return after Close(), want it interrupted promptly")
 	}

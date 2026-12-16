@@ -27,6 +27,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ matrix.go-version }}
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       - name: go test -race
         run: go test ./... -race -coverprofile=coverage.out
@@ -41,10 +45,14 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
-          version: v2.13.2
+          version: v2.16.0 # v2.13.2 was built with Go 1.26 and cannot typecheck the Go 1.27 stdlib
       - name: go mod tidy -diff
         # Catches go.mod/go.sum drift here, by failing, rather than a
         # release build silently tidying it right before shipping
@@ -83,6 +91,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       # dockers_v2 (docs/decisions/010) builds linux/amd64+linux/arm64 in
       # one buildx invocation — see release.yml's identical two steps for
@@ -120,6 +132,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       - name: go build
         run: go build -o /dev/null ./cmd/dashsync
@@ -135,6 +151,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       - name: go test -tags=integration
         run: go test -tags=integration ./... -race -v
@@ -147,6 +167,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27"
+          # Newest patch release, not whatever 1.x.y the runner image
+          # happens to cache: a stale patch carried stdlib CVEs
+          # (GO-2026-7051/7052) that govulncheck flags and releases embed.
+          check-latest: true
           cache: true
       - name: install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
