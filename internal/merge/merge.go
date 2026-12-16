@@ -46,6 +46,11 @@ const (
 // Options configures Merge.
 type Options struct {
 	Conflict ConflictPolicy
+	// UnreachableHosts names the hosts discovery couldn't reach this run.
+	// A managed entry whose marker records one of them is kept as it is
+	// instead of being removed: its service isn't gone, it just couldn't
+	// be seen. See docs/decisions/013-keep-unreachable-host-entries.md.
+	UnreachableHosts map[string]bool
 }
 
 // ChangeKind classifies one entry-level change Merge made, or — for
@@ -196,7 +201,7 @@ func Merge(existing []byte, groups []model.Group, renderer EntryRenderer, opts O
 	// whose service ID isn't desired for that exact group anymore.
 	for _, ng := range adapter.Groups(root) {
 		entries := readEntries(ng.Items)
-		entries, removedChanges := removeOrphaned(entries, ng.Name, desiredGroupOf)
+		entries, removedChanges := removeOrphaned(entries, ng.Name, desiredGroupOf, opts.UnreachableHosts)
 		if len(removedChanges) == 0 {
 			continue
 		}
@@ -230,7 +235,7 @@ func applyDesired(
 			if err != nil {
 				return nil, nil, fmt.Errorf("parse rendered entry for %q: %w", svc.Name, err)
 			}
-			entries = append(entries, seqEntry{comment: buildMarker(svc.ID, wantHash), value: node})
+			entries = append(entries, seqEntry{comment: buildMarker(svc.ID, svc.Source.Host, wantHash), value: node})
 			changes = append(changes, Change{Kind: Added, ServiceID: svc.ID, ServiceName: svc.Name, Group: groupName})
 			continue
 		}
@@ -241,6 +246,15 @@ func applyDesired(
 			return nil, nil, fmt.Errorf("normalize existing entry for %q: %w", svc.Name, err)
 		}
 		handEdited := contentHash(currentBytes) != m.content
+
+		// A marker from before host= existed (or with a mangled one) is
+		// brought up to date in place, keeping its content fingerprint so
+		// hand-edit detection is unaffected. The ID hashes the host, so a
+		// marker that matches by ID can't name a different, valid host.
+		hostStale := m.host != svc.Source.Host
+		if hostStale {
+			entries[idx].comment = buildMarker(svc.ID, svc.Source.Host, m.content)
+		}
 
 		if handEdited {
 			switch opts.Conflict {
@@ -257,14 +271,17 @@ func applyDesired(
 		}
 
 		if bytes.Equal(currentBytes, rendered) {
-			continue // already exactly what dashsync would write — true no-op
+			if hostStale {
+				changes = append(changes, Change{Kind: Updated, ServiceID: svc.ID, ServiceName: svc.Name, Group: groupName})
+			}
+			continue // entry already exactly what dashsync would write
 		}
 
 		node, err := parseEntryNode(rendered)
 		if err != nil {
 			return nil, nil, fmt.Errorf("parse rendered entry for %q: %w", svc.Name, err)
 		}
-		entries[idx] = seqEntry{comment: buildMarker(svc.ID, wantHash), value: node}
+		entries[idx] = seqEntry{comment: buildMarker(svc.ID, svc.Source.Host, wantHash), value: node}
 		changes = append(changes, Change{Kind: Updated, ServiceID: svc.ID, ServiceName: svc.Name, Group: groupName})
 	}
 
@@ -275,20 +292,23 @@ func applyDesired(
 // isn't mapped to groupName in desiredGroupOf — covering both "the
 // service disappeared from Docker entirely" and "it moved to a different
 // group." Unmanaged (unmarked) entries are never touched, regardless of
-// their content.
+// their content, and neither is an entry whose marker names a host in
+// unreachable: that service wasn't seen this run, which isn't the same as
+// being gone.
 //
 // Removal is unconditional even for a hand-edited managed entry: once its
 // service is gone (or has moved elsewhere), preserving the stale entry in
 // its old spot doesn't serve any of ConflictPolicy's purposes — a human
 // who wants to keep it can delete dashsync's marker comment, turning it
 // into an entry dashsync no longer considers its own.
-func removeOrphaned(entries []seqEntry, groupName string, desiredGroupOf map[string]string) ([]seqEntry, []Change) {
+func removeOrphaned(entries []seqEntry, groupName string, desiredGroupOf map[string]string, unreachable map[string]bool) ([]seqEntry, []Change) {
 	var changes []Change
 
 	kept := entries[:0]
 	for _, e := range entries {
 		m, ok := parseMarker(e.comment)
-		if ok && desiredGroupOf[m.id] != groupName {
+		hostUnseen := m.host != "" && unreachable[m.host]
+		if ok && desiredGroupOf[m.id] != groupName && !hostUnseen {
 			changes = append(changes, Change{Kind: Removed, ServiceID: m.id, Group: groupName})
 			continue
 		}
