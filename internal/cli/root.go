@@ -83,6 +83,7 @@ func NewRootCmd() *cobra.Command {
 	cmd.AddCommand(newVersionCmd(buildinfo.Get))
 	cmd.AddCommand(newInspectCmd(discoverDocker))
 	cmd.AddCommand(newSyncCmd(discoverDocker))
+	cmd.AddCommand(newWatchCmd(discoverDocker, dockerEvents))
 
 	return cmd
 }
