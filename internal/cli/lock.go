@@ -73,7 +73,7 @@ func acquireLock(outputPath string, exclusive bool) (release func() error, err e
 	if err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("%s is locked by another dashsync sync writing to it right now", outputPath)
+			return nil, fmt.Errorf("%s: %w", outputPath, errLockHeld)
 		}
 		return nil, fmt.Errorf("lock %s: %w", lockPath, err)
 	}

@@ -42,6 +42,10 @@ const defaultHostAddr = "localhost"
 // just the local daemon, same as before multi-host support existed.
 const defaultConfigPath = "dashsync.yaml"
 
+// discoverFunc is the discovery step every command takes as a dependency,
+// so tests can substitute fixed services for a real Docker daemon.
+type discoverFunc func(ctx context.Context, hostAddr, configPath string) ([]model.Service, []error, error)
+
 // addHostAddrFlag registers --host-addr identically on every command that
 // needs it. Defined once so inspect and sync can't quietly drift apart on
 // the flag's default or help text.
