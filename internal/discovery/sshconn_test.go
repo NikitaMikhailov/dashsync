@@ -202,7 +202,12 @@ func TestCommandConn_SurfacesStderrOnFailure(t *testing.T) {
 }
 
 func TestSSHDockerDialer_BuildsExpectedCommand(t *testing.T) {
-	t.Parallel()
+	// Not t.Parallel(): this test writes a script and then execs it. If a
+	// parallel test forks while the script's write fd is still open, the
+	// child inherits that fd until its own exec, and our exec fails with
+	// ETXTBSY ("text file busy") — seen in CI. Sequential tests in a
+	// package all finish before any parallel one resumes, so nothing else
+	// in this process can fork during the write.
 
 	// A tiny script standing in for "ssh": echoes its own argv, one per
 	// line, to stdout, then exits — proof of exactly what sshDockerDialer
