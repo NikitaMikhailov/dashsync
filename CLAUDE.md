@@ -7,7 +7,9 @@ dashboards (Homepage, Homer, Dashy) from the Docker API.
 
 - Read-only against Docker. dashsync never writes to Docker, never deploys
   or restarts containers.
-- No web UI, no daemon, no database, no Kubernetes support.
+- No web UI, no database, no Kubernetes support. `watch` is a long-running
+  process, but it holds no state of its own — the output file stays the only
+  state (see `docs/decisions/012-watch-mode.md`).
 - No Homarr support — its config lives in a database, there's nothing to
   generate.
 - Complements Homepage/Glance's built-in label discovery; it doesn't

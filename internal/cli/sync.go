@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,12 +38,8 @@ type mergeableRenderer interface {
 // newSyncCmd builds the `sync` subcommand. discover supplies the
 // discovered services and any non-fatal per-host warnings, same injection
 // pattern as inspect and version.
-func newSyncCmd(discover func(ctx context.Context, hostAddr, configPath string) ([]model.Service, []error, error)) *cobra.Command {
-	renderers := map[string]render.Renderer{
-		"homepage": homepage.New(),
-		"homer":    homer.New(),
-		"dashy":    dashy.New(),
-	}
+func newSyncCmd(discover discoverFunc) *cobra.Command {
+	renderers := newRenderers()
 
 	var format, hostAddr, configPath, outputPath, conflict string
 	var dryRun, check bool
@@ -116,19 +113,8 @@ func newSyncCmd(discover func(ctx context.Context, hostAddr, configPath string) 
 			}
 			defer release() //nolint:errcheck // releasing a lock we're about to exit the process under has nothing useful to do with a failure
 
-			services, warnings, err := discover(cmd.Context(), hostAddr, configPath)
-			printWarnings(cmd.ErrOrStderr(), warnings)
-			if err != nil {
-				return err
-			}
-			groups := model.GroupServices(services)
-
-			existing, err := readIfExists(outputPath)
-			if err != nil {
-				return err
-			}
-
-			merged, changes, err := merge.Merge(existing, groups, mr, merge.Options{Conflict: conflictPolicy})
+			_, merged, changes, err := mergeIntoFile(cmd.Context(), cmd.ErrOrStderr(), discover,
+				hostAddr, configPath, outputPath, mr, conflictPolicy)
 			if err != nil {
 				return err
 			}
@@ -167,6 +153,46 @@ func newSyncCmd(discover func(ctx context.Context, hostAddr, configPath string) 
 	addConfigFlag(cmd, &configPath)
 
 	return cmd
+}
+
+// mergeIntoFile is the read-discover-merge half of a file-writing sync,
+// shared by sync and watch: it discovers services (printing any per-host
+// warnings to errOut), reads outputPath's current content, and merges the
+// discovered services into it. Nothing is written; the caller decides
+// whether to, and must already hold outputPath's lock.
+func mergeIntoFile(
+	ctx context.Context,
+	errOut io.Writer,
+	discover discoverFunc,
+	hostAddr, configPath, outputPath string,
+	mr mergeableRenderer,
+	conflictPolicy merge.ConflictPolicy,
+) (existing, merged []byte, changes []merge.Change, err error) {
+	services, warnings, err := discover(ctx, hostAddr, configPath)
+	printWarnings(errOut, warnings)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	existing, err = readIfExists(outputPath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	merged, changes, err = merge.Merge(existing, model.GroupServices(services), mr, merge.Options{Conflict: conflictPolicy})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return existing, merged, changes, nil
+}
+
+// newRenderers returns every supported --format, keyed by its flag value.
+func newRenderers() map[string]render.Renderer {
+	return map[string]render.Renderer{
+		"homepage": homepage.New(),
+		"homer":    homer.New(),
+		"dashy":    dashy.New(),
+	}
 }
 
 // formatNames lists a renderers map's keys, sorted, for an error message —
@@ -278,6 +304,11 @@ func writeAtomic(path string, data []byte) error {
 	}
 	return nil
 }
+
+// errLockHeld is what acquireLock wraps when another dashsync process holds
+// the output file's lock. watch retries on it instead of treating it as a
+// failed run; sync just reports it.
+var errLockHeld = errors.New("locked by another dashsync process writing to it right now")
 
 // pendingChangesError is --check's own signal that internal/cli.Run maps
 // to exitPendingChanges instead of the generic exit 1 every other sync
