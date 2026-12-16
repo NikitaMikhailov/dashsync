@@ -118,13 +118,9 @@ open is decided once. Adding a host means restarting `watch`.
 
 ## Known limitations
 
-- **A host that's briefly unreachable loses its entries until it's back.**
-  This is `sync`'s existing behavior — a failed host is a warning, and the
-  merge removes managed entries it didn't see — but `watch` runs far more
-  often, so a flaky host makes the file flap where cron would have hit the
-  gap only occasionally. Not changed here: keeping a failed host's entries
-  needs the merge to know which host each entry came from, and it would
-  also keep entries for a host that's gone for good.
+- **A host that's briefly unreachable used to lose its entries until it
+  was back.** Fixed by ADR 013: markers now record their source host, and
+  a failed host's entries are kept as they are for that run.
 - **The output file has to be in a bind-mounted directory, not
   bind-mounted itself.** Writes are temp file plus rename (a new inode);
   a single-file bind mount stays pinned to the old inode and the dashboard
