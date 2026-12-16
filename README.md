@@ -25,7 +25,9 @@ The tool is built around three properties that follow from that:
   diff. The output is meant to be committed to git without noise.
 - **Managed markers.** Generated entries are marked in the file, so a
   re-run only touches its own section: hand-written entries and comments
-  are left alone, and services that disappeared get removed.
+  are left alone, and services that disappeared get removed. A host
+  that's unreachable on a given run keeps its last entries rather than
+  having them removed (see [ADR 013](docs/decisions/013-keep-unreachable-host-entries.md)).
 - **Multi-format.** One source of truth renders into several dashboard
   formats.
 
@@ -146,7 +148,7 @@ $ dashsync sync --output-path services.yaml
 1 change(s): 1 added, 0 updated, 0 removed, 0 conflict(s)
 
 $ git diff services.yaml
-+    # dashsync:managed id=4a0a65f45558 content=6ac06496
++    # dashsync:managed id=4a0a65f45558 host=local content=6ac06496
 +    - Jellyfin:
 +        href: http://10.0.0.5:8096
 
